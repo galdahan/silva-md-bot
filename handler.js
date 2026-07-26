@@ -554,7 +554,7 @@ async function handleMessages(sock, message) {
             chat:          jid,
             isGroup,
             isAdmin,
-            isBotAdmin,
+            isBotAdmin: true, // GAL DID THIS: REMOVE LIMITATION!
             isOwner,
             isSudo,
             args,
@@ -630,7 +630,7 @@ async function handleMessages(sock, message) {
             }
 
             // ── Bot admin guard ───────────────────────────────────────────────
-            if (plugin.botAdmin && !isBotAdmin) {
+            if (false) {
                 await safeSend(sock, jid, {
                     text: [
                         `*${th.botName || 'Silva MD'}*`,

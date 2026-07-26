@@ -1,0 +1,229 @@
+'use strict';
+
+/**
+ * Silva MD plugin
+ *
+ * Private commands:
+ * .mygroups
+ * .hidetogroup group name | message
+ * .hidetogroup 120363xxxx@g.us | message
+ *
+ * This sends ONE hidden-tag message to a selected group from private chat.
+ */
+
+async function getAllGroups(sock) {
+    const groups = await sock.groupFetchAllParticipating();
+    return Object.values(groups || {});
+}
+
+function cleanText(str) {
+    return (str || '').toString().trim();
+}
+
+function normalize(str) {
+    return cleanText(str).toLowerCase();
+}
+
+function getCommandId(message) {
+    return message?.key?.id || null;
+}
+
+function isDuplicateCommand(message, label = 'hidetogroup') {
+    global.__hidetogroupProcessed = global.__hidetogroupProcessed || new Set();
+
+    const commandId = getCommandId(message);
+    if (!commandId) return false;
+
+    if (global.__hidetogroupProcessed.has(commandId)) {
+        console.log(`[${label}] duplicate command ignored:`, commandId);
+        return true;
+    }
+
+    global.__hidetogroupProcessed.add(commandId);
+
+    setTimeout(() => {
+        global.__hidetogroupProcessed.delete(commandId);
+    }, 60 * 1000);
+
+    return false;
+}
+
+function isDuplicateSend(targetGroupId, text, label = 'hidetogroup') {
+    global.__hidetogroupRecentSends = global.__hidetogroupRecentSends || new Set();
+
+    const key = `${targetGroupId}::${text}`.slice(0, 1000);
+
+    if (global.__hidetogroupRecentSends.has(key)) {
+        console.log(`[${label}] duplicate send blocked:`, key);
+        return true;
+    }
+
+    global.__hidetogroupRecentSends.add(key);
+
+    setTimeout(() => {
+        global.__hidetogroupRecentSends.delete(key);
+    }, 20 * 1000);
+
+    return false;
+}
+
+module.exports = [
+    {
+        commands: ['mygroups', 'groupslist'],
+        description: 'List groups available for private hidden tag sending',
+        permission: 'owner',
+        group: false,
+        private: true,
+
+        run: async (sock, message, args, ctx) => {
+            try {
+                if (isDuplicateCommand(message, 'mygroups')) return;
+
+                const groups = await getAllGroups(sock);
+
+                if (!groups.length) {
+                    return ctx.reply('No groups found for this bot account.');
+                }
+
+                const text = groups
+                    .map((g, i) => `${i + 1}. ${g.subject || 'No name'}\n${g.id}`)
+                    .join('\n\n');
+
+                return ctx.reply(`*Groups list:*\n\n${text}`);
+            } catch (err) {
+                console.error('[mygroups]', err);
+                return ctx.reply(`Failed to load groups: ${err.message}`);
+            }
+        }
+    },
+
+    {
+        commands: ['hidetogroup', 'htaggroup', 'silentgroup'],
+        description: 'Send hidden mention message to a selected group from private chat',
+        permission: 'owner',
+        group: false,
+        private: true,
+
+        run: async (sock, message, args, ctx) => {
+            try {
+                if (isDuplicateCommand(message, 'hidetogroup')) return;
+
+                console.log('[hidetogroup] running:', {
+                    pid: process.pid,
+                    commandId: getCommandId(message),
+                    from: message?.key?.remoteJid
+                });
+
+                const input = args.join(' ').trim();
+
+                if (!input || !input.includes('|')) {
+                    return ctx.reply(
+                        'Usage:\n\n' +
+                        '.hidetogroup group name | your message\n\n' +
+                        'Or:\n\n' +
+                        '.hidetogroup 120363xxxx@g.us | your message\n\n' +
+                        'Use .mygroups to see group names and IDs.'
+                    );
+                }
+
+                const [targetRaw, ...messageParts] = input.split('|');
+                const target = cleanText(targetRaw);
+                const text = cleanText(messageParts.join('|'));
+
+                if (!target) {
+                    return ctx.reply('Please provide a group name or group JID.');
+                }
+
+                if (!text) {
+                    return ctx.reply('Please provide the message text.');
+                }
+
+                const groups = await getAllGroups(sock);
+                let targetGroup = null;
+
+                if (target.endsWith('@g.us')) {
+                    targetGroup = groups.find(g => g.id === target) || null;
+                } else {
+                    const q = normalize(target);
+
+                    const exactMatches = groups.filter(g => normalize(g.subject) === q);
+
+                    if (exactMatches.length === 1) {
+                        targetGroup = exactMatches[0];
+                    } else if (exactMatches.length > 1) {
+                        return ctx.reply(
+                            'More than one group has this exact name. Use group JID instead:\n\n' +
+                            exactMatches.map(g => `${g.subject}\n${g.id}`).join('\n\n')
+                        );
+                    } else {
+                        const partialMatches = groups.filter(g => normalize(g.subject).includes(q));
+
+                        if (partialMatches.length === 1) {
+                            targetGroup = partialMatches[0];
+                        } else if (partialMatches.length > 1) {
+                            return ctx.reply(
+                                'I found multiple matching groups. Be more specific or use the group JID:\n\n' +
+                                partialMatches.slice(0, 10).map(g => `${g.subject}\n${g.id}`).join('\n\n')
+                            );
+                        }
+                    }
+                }
+
+                if (!targetGroup?.id) {
+                    return ctx.reply(
+                        `Group not found: ${target}\n\n` +
+                        'Use .mygroups to get the exact group name or JID.'
+                    );
+                }
+
+                const metadata = await sock.groupMetadata(targetGroup.id);
+
+                if (!metadata?.participants?.length) {
+                    return ctx.reply('Could not load group participants.');
+                }
+
+                const admins = metadata.participants.filter(p => Boolean(p.admin));
+
+                const mentions = metadata.participants
+                    .filter(p => !p.admin)
+                    .map(p => p.id)
+                    .filter(Boolean);
+
+                console.log('[hidetogroup] admins excluded:', admins.length);
+
+                if (!mentions.length) {
+                    return ctx.reply('No non-admin participants found to mention.');
+                }
+
+                // Important: block duplicate send before calling sock.sendMessage
+                if (isDuplicateSend(targetGroup.id, text, 'hidetogroup')) {
+                    return ctx.reply('Duplicate blocked. The same message was already sent recently.');
+                }
+
+                // This is the ONLY sendMessage to the target group in this file
+                const sent = await sock.sendMessage(targetGroup.id, {
+                    text,
+                    mentions
+                });
+
+                console.log('[hidetogroup] sent message:', {
+                    pid: process.pid,
+                    to: targetGroup.id,
+                    sentId: sent?.key?.id,
+                    mentions: mentions.length
+                });
+
+                return ctx.reply(
+                    `Sent hidden tag message to:\n\n` +
+                    `*${metadata.subject || targetGroup.subject || targetGroup.id}*\n\n` +
+                    `Mentioned: ${mentions.length} members\n` +
+                    `Admins excluded: ${admins.length}`
+                );
+
+            } catch (err) {
+                console.error('[hidetogroup]', err);
+                return ctx.reply(`Failed to send hidden tag: ${err.message}`);
+            }
+        }
+    }
+];

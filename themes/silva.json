@@ -27,7 +27,7 @@
       "success": "Done ✓",
       "wait": "*Processing your request* ✅",
       "admin": "⛔ This command is for group admins only.",
-      "botAdmin": "❗ Please give me admin role first.",
+      "botAdmin": "❗ Please give me admin role first. HERE",
       "owner": "⛔ This command is reserved for the bot owner.",
       "group": "❗ This feature is for groups only.",
       "private": "⚠️ This feature is for private chats only.",

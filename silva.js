@@ -703,187 +703,187 @@ async function connectToWhatsApp() {
     }
 
     // ✅ Anti-delete/anti-edit handler (messages.update)
-    sock.ev.on("messages.update", async (updates) => {
-        for (const { key, update } of updates) {
-            // ── Poll vote tracking (runs unconditionally) ──────────────────
-            if (update?.pollUpdates?.length && global.pollUpdateHook) {
-                try { global.pollUpdateHook(key, update, sock); } catch { /* silent */ }
-            }
+    // sock.ev.on("messages.update", async (updates) => {
+    //     for (const { key, update } of updates) {
+    //         // ── Poll vote tracking (runs unconditionally) ──────────────────
+    //         if (update?.pollUpdates?.length && global.pollUpdateHook) {
+    //             try { global.pollUpdateHook(key, update, sock); } catch { /* silent */ }
+    //         }
 
-            if (key.remoteJid === "status@broadcast") continue;
-            if (key.fromMe) continue;
+    //         if (key.remoteJid === "status@broadcast") continue;
+    //         if (key.fromMe) continue;
 
-            const isGroup   = key.remoteJid?.endsWith('@g.us');
-            if ((isGroup && !config.ANTIDELETE_GROUP) || (!isGroup && !config.ANTIDELETE_PRIVATE)) continue;
+    //         const isGroup   = key.remoteJid?.endsWith('@g.us');
+    //         if ((isGroup && !config.ANTIDELETE_GROUP) || (!isGroup && !config.ANTIDELETE_PRIVATE)) continue;
 
-            const ownerJid  = `${config.OWNER_NUMBER}@s.whatsapp.net`;
-            const cacheKey  = `${key.remoteJid}-${key.id}`;
-            const original  = messageCache.get(cacheKey);
+    //         const ownerJid  = `${config.OWNER_NUMBER}@s.whatsapp.net`;
+    //         const cacheKey  = `${key.remoteJid}-${key.id}`;
+    //         const original  = messageCache.get(cacheKey);
 
-            // Resolve human-readable sender using cached data (avoids LID display)
-            const senderLabel = resolveSenderLabel(original, key.participant, key.remoteJid);
-            const chatLabel   = resolveGroupLabel(key.remoteJid, original);
+    //         // Resolve human-readable sender using cached data (avoids LID display)
+    //         const senderLabel = resolveSenderLabel(original, key.participant, key.remoteJid);
+    //         const chatLabel   = resolveGroupLabel(key.remoteJid, original);
 
-            // Mention JID: prefer cached phone JID, fall back to event participant
-            const mentionJid = original?.senderJid || key.participant || key.remoteJid;
+    //         // Mention JID: prefer cached phone JID, fall back to event participant
+    //         const mentionJid = original?.senderJid || key.participant || key.remoteJid;
 
-            // ── Deleted message ──────────────────────────────────────────────
-            // update.message is null for deleted messages in most Baileys builds,
-            // but can also be undefined when the property is omitted entirely.
-            // Also catch explicit Protocol REVOKE messages (type 0 = REVOKE).
-            const isRevoke =
-                update?.message == null ||
-                update?.message?.protocolMessage?.type === 0;
+    //         // ── Deleted message ──────────────────────────────────────────────
+    //         // update.message is null for deleted messages in most Baileys builds,
+    //         // but can also be undefined when the property is omitted entirely.
+    //         // Also catch explicit Protocol REVOKE messages (type 0 = REVOKE).
+    //         const isRevoke =
+    //             update?.message == null ||
+    //             update?.message?.protocolMessage?.type === 0;
 
-            if (isRevoke) {
-                if (!original?.message) continue;
-                const msgObj = original.message;
-                const mType  = Object.keys(msgObj)[0];
+    //         if (isRevoke) {
+    //             if (!original?.message) continue;
+    //             const msgObj = original.message;
+    //             const mType  = Object.keys(msgObj)[0];
 
-                try {
-                    await sock.sendMessage(ownerJid, {
-                        text: `🗑️ *Deleted Message Recovered*\n👤 From: ${senderLabel}\n📌 ${chatLabel}`,
-                        contextInfo: globalContextInfo,
-                        mentions: mentionJid ? [mentionJid] : [],
-                    });
-                    if (["conversation", "extendedTextMessage"].includes(mType)) {
-                        const text = msgObj.conversation || msgObj.extendedTextMessage?.text || '';
-                        await sock.sendMessage(ownerJid, { text, contextInfo: globalContextInfo });
-                    } else if (["imageMessage", "videoMessage", "audioMessage", "stickerMessage", "documentMessage"].includes(mType)) {
-                        const stream = await downloadContentFromMessage(msgObj[mType], mType.replace("Message", ""));
-                        let buffer = Buffer.from([]);
-                        for await (const chunk of stream) buffer = Buffer.concat([buffer, chunk]);
-                        const field   = mType.replace("Message", "");
-                        const payload = { [field]: buffer, contextInfo: globalContextInfo };
-                        if (msgObj[mType]?.caption) payload.caption = msgObj[mType].caption;
-                        await sock.sendMessage(ownerJid, payload);
-                    }
-                } catch (err) {
-                    logMessage("DEBUG", `Delete recovery failed: ${err.message}`);
-                }
-            }
+    //             try {
+    //                 await sock.sendMessage(ownerJid, {
+    //                     text: `🗑️ *Deleted Message Recovered*\n👤 From: ${senderLabel}\n📌 ${chatLabel}`,
+    //                     contextInfo: globalContextInfo,
+    //                     mentions: mentionJid ? [mentionJid] : [],
+    //                 });
+    //                 if (["conversation", "extendedTextMessage"].includes(mType)) {
+    //                     const text = msgObj.conversation || msgObj.extendedTextMessage?.text || '';
+    //                     await sock.sendMessage(ownerJid, { text, contextInfo: globalContextInfo });
+    //                 } else if (["imageMessage", "videoMessage", "audioMessage", "stickerMessage", "documentMessage"].includes(mType)) {
+    //                     const stream = await downloadContentFromMessage(msgObj[mType], mType.replace("Message", ""));
+    //                     let buffer = Buffer.from([]);
+    //                     for await (const chunk of stream) buffer = Buffer.concat([buffer, chunk]);
+    //                     const field   = mType.replace("Message", "");
+    //                     const payload = { [field]: buffer, contextInfo: globalContextInfo };
+    //                     if (msgObj[mType]?.caption) payload.caption = msgObj[mType].caption;
+    //                     await sock.sendMessage(ownerJid, payload);
+    //                 }
+    //             } catch (err) {
+    //                 logMessage("DEBUG", `Delete recovery failed: ${err.message}`);
+    //             }
+    //         }
 
-            // ── Edited message ───────────────────────────────────────────────
-            const editedMsg = update?.message?.protocolMessage?.editedMessage;
-            if (editedMsg) {
-                const oldText = original?.message?.conversation || original?.message?.extendedTextMessage?.text || '(unknown)';
-                const newText = editedMsg.conversation || editedMsg.extendedTextMessage?.text || '(media)';
-                try {
-                    await sock.sendMessage(ownerJid, {
-                        text: `✏️ *Edited Message*\n👤 From: ${senderLabel}\n📌 ${chatLabel}\n\n*Before:* ${oldText}\n*After:* ${newText}`,
-                        contextInfo: globalContextInfo,
-                        mentions: mentionJid ? [mentionJid] : [],
-                    });
-                } catch (err) {
-                    logMessage("DEBUG", `Edit recovery failed: ${err.message}`);
-                }
-            }
-        }
-    });
+    //         // ── Edited message ───────────────────────────────────────────────
+    //         const editedMsg = update?.message?.protocolMessage?.editedMessage;
+    //         if (editedMsg) {
+    //             const oldText = original?.message?.conversation || original?.message?.extendedTextMessage?.text || '(unknown)';
+    //             const newText = editedMsg.conversation || editedMsg.extendedTextMessage?.text || '(media)';
+    //             try {
+    //                 await sock.sendMessage(ownerJid, {
+    //                     text: `✏️ *Edited Message*\n👤 From: ${senderLabel}\n📌 ${chatLabel}\n\n*Before:* ${oldText}\n*After:* ${newText}`,
+    //                     contextInfo: globalContextInfo,
+    //                     mentions: mentionJid ? [mentionJid] : [],
+    //                 });
+    //             } catch (err) {
+    //                 logMessage("DEBUG", `Edit recovery failed: ${err.message}`);
+    //             }
+    //         }
+    //     }
+    // });
 
-    sock.ev.on('messages.delete', async (item) => {
-        try {
-            logMessage('DEBUG', 'messages.delete triggered');
-            const keys = Array.isArray(item) ? item.map(i => i.key) : (item?.keys || []);
-            for (const key of keys) {
-                const from = key.remoteJid;
-                const isGroupChat = from?.endsWith?.('@g.us');
-                if ((isGroupChat && !config.ANTIDELETE_GROUP) || (!isGroupChat && !config.ANTIDELETE_PRIVATE)) continue;
+    // sock.ev.on('messages.delete', async (item) => {
+    //     try {
+    //         logMessage('DEBUG', 'messages.delete triggered');
+    //         const keys = Array.isArray(item) ? item.map(i => i.key) : (item?.keys || []);
+    //         for (const key of keys) {
+    //             const from = key.remoteJid;
+    //             const isGroupChat = from?.endsWith?.('@g.us');
+    //             if ((isGroupChat && !config.ANTIDELETE_GROUP) || (!isGroupChat && !config.ANTIDELETE_PRIVATE)) continue;
 
-                const cacheKey = `${from}-${key.id}`;
-                const cached = messageCache.get(cacheKey);
-                const storedMsg = cached?.message || store.loadMessage(from, key.id)?.message;
-                if (!storedMsg) {
-                    logMessage('WARN', `No cached message for anti-delete: ${key.id}`);
-                    continue;
-                }
+    //             const cacheKey = `${from}-${key.id}`;
+    //             const cached = messageCache.get(cacheKey);
+    //             const storedMsg = cached?.message || store.loadMessage(from, key.id)?.message;
+    //             if (!storedMsg) {
+    //                 logMessage('WARN', `No cached message for anti-delete: ${key.id}`);
+    //                 continue;
+    //             }
 
-                const ownerJid   = `${config.OWNER_NUMBER}@s.whatsapp.net`;
-                const senderLabel = resolveSenderLabel(cached, key.participant, from);
-                const chatLabel   = resolveGroupLabel(from, cached);
-                const mentionJid  = cached?.senderJid || key.participant || from;
+    //             const ownerJid   = `${config.OWNER_NUMBER}@s.whatsapp.net`;
+    //             const senderLabel = resolveSenderLabel(cached, key.participant, from);
+    //             const chatLabel   = resolveGroupLabel(from, cached);
+    //             const mentionJid  = cached?.senderJid || key.participant || from;
 
-                const msgType = Object.keys(storedMsg)[0];
-                const caption = `🗑️ *Anti-Delete Alert!*\n\n👤 *Sender:* ${senderLabel}\n📌 *Chat:* ${chatLabel}\n\n💬 *Restored Message:*`;
-                const opts = { contextInfo: { mentionedJid: mentionJid ? [mentionJid] : [] } };
+    //             const msgType = Object.keys(storedMsg)[0];
+    //             const caption = `🗑️ *Anti-Delete Alert!*\n\n👤 *Sender:* ${senderLabel}\n📌 *Chat:* ${chatLabel}\n\n💬 *Restored Message:*`;
+    //             const opts = { contextInfo: { mentionedJid: mentionJid ? [mentionJid] : [] } };
 
-                try {
-                    if (["conversation", "extendedTextMessage"].includes(msgType)) {
-                        const text = storedMsg.conversation || storedMsg.extendedTextMessage?.text || '';
-                        await sock.sendMessage(ownerJid, { text: `${caption}\n\n${text}`, ...opts });
-                    } else if (["imageMessage", "videoMessage", "audioMessage", "stickerMessage", "documentMessage"].includes(msgType)) {
-                        const stream = await downloadContentFromMessage(storedMsg[msgType], msgType.replace("Message", ""));
-                        let buffer = Buffer.from([]);
-                        for await (const chunk of stream) buffer = Buffer.concat([buffer, chunk]);
-                        const field = msgType.replace("Message", "");
-                        const payload = { [field]: buffer, ...opts };
-                        if (storedMsg[msgType]?.caption) payload.caption = `${caption}\n\n${storedMsg[msgType].caption}`;
-                        else payload.caption = caption;
-                        await sock.sendMessage(ownerJid, payload);
-                    } else {
-                        await sock.sendMessage(ownerJid, { text: `${caption}\n\n[${msgType}]`, ...opts });
-                    }
-                    logMessage('SUCCESS', `Restored deleted message from ${senderLabel}`);
-                } catch (err) {
-                    logMessage('ERROR', `Delete recovery failed: ${err.message}`);
-                }
-            }
-        } catch (err) {
-            logMessage('ERROR', `Anti-Delete Error: ${err.stack || err.message}`);
-        }
-    });
+    //             try {
+    //                 if (["conversation", "extendedTextMessage"].includes(msgType)) {
+    //                     const text = storedMsg.conversation || storedMsg.extendedTextMessage?.text || '';
+    //                     await sock.sendMessage(ownerJid, { text: `${caption}\n\n${text}`, ...opts });
+    //                 } else if (["imageMessage", "videoMessage", "audioMessage", "stickerMessage", "documentMessage"].includes(msgType)) {
+    //                     const stream = await downloadContentFromMessage(storedMsg[msgType], msgType.replace("Message", ""));
+    //                     let buffer = Buffer.from([]);
+    //                     for await (const chunk of stream) buffer = Buffer.concat([buffer, chunk]);
+    //                     const field = msgType.replace("Message", "");
+    //                     const payload = { [field]: buffer, ...opts };
+    //                     if (storedMsg[msgType]?.caption) payload.caption = `${caption}\n\n${storedMsg[msgType].caption}`;
+    //                     else payload.caption = caption;
+    //                     await sock.sendMessage(ownerJid, payload);
+    //                 } else {
+    //                     await sock.sendMessage(ownerJid, { text: `${caption}\n\n[${msgType}]`, ...opts });
+    //                 }
+    //                 logMessage('SUCCESS', `Restored deleted message from ${senderLabel}`);
+    //             } catch (err) {
+    //                 logMessage('ERROR', `Delete recovery failed: ${err.message}`);
+    //             }
+    //         }
+    //     } catch (err) {
+    //         logMessage('ERROR', `Anti-Delete Error: ${err.stack || err.message}`);
+    //     }
+    // });
 
     // ✅ Group participant events: anti-demote, welcome, goodbye
-    sock.ev.on('group-participants.update', async ({ id, participants, action }) => {
-        try {
-            // ── Join/Leave activity log for .joinlog ──────────────────────────
-            if (['add', 'remove', 'leave'].includes(action)) {
-                for (const p of participants) {
-                    const num = p.split('@')[0];
-                    if (typeof global.pushGroupJoinLog === 'function') {
-                        global.pushGroupJoinLog(id, { action, num, ts: Date.now() });
-                    }
-                }
-            }
+    // sock.ev.on('group-participants.update', async ({ id, participants, action }) => {
+    //     try {
+    //         // ── Join/Leave activity log for .joinlog ──────────────────────────
+    //         if (['add', 'remove', 'leave'].includes(action)) {
+    //             for (const p of participants) {
+    //                 const num = p.split('@')[0];
+    //                 if (typeof global.pushGroupJoinLog === 'function') {
+    //                     global.pushGroupJoinLog(id, { action, num, ts: Date.now() });
+    //                 }
+    //             }
+    //         }
 
-            // --- Anti-Demote ---
-            if (action === 'demote' && global.antiDemoteGroups?.has(id)) {
-                logMessage('INFO', `Anti-Demote triggered in ${id}: re-promoting ${participants.join(', ')}`);
-                await sock.groupParticipantsUpdate(id, participants, 'promote');
-                const names = participants.map(p => `@${p.split('@')[0]}`).join(', ');
-                await sock.sendMessage(id, {
-                    text: `🛡️ *Anti-Demote*\n\n${names} was demoted but has been re-promoted automatically.`,
-                    mentions: participants
-                });
-            }
+    //         // --- Anti-Demote ---
+    //         if (action === 'demote' && global.antiDemoteGroups?.has(id)) {
+    //             logMessage('INFO', `Anti-Demote triggered in ${id}: re-promoting ${participants.join(', ')}`);
+    //             await sock.groupParticipantsUpdate(id, participants, 'promote');
+    //             const names = participants.map(p => `@${p.split('@')[0]}`).join(', ');
+    //             await sock.sendMessage(id, {
+    //                 text: `🛡️ *Anti-Demote*\n\n${names} was demoted but has been re-promoted automatically.`,
+    //                 mentions: participants
+    //             });
+    //         }
 
-            // --- Welcome / Goodbye ---
-            const ws = global.welcomeSettings?.get(id);
-            if (!ws) return;
+    //         // --- Welcome / Goodbye ---
+    //         const ws = global.welcomeSettings?.get(id);
+    //         if (!ws) return;
 
-            if (action === 'add' && ws.welcome) {
-                for (const p of participants) {
-                    const name = p.split('@')[0];
-                    const text = ws.customWelcome
-                        ? ws.customWelcome.replace(/\{name\}/gi, `@${name}`)
-                        : `👋 Welcome to the group, @${name}! Glad to have you here. 🎉`;
-                    await sock.sendMessage(id, { text, mentions: [p] });
-                }
-            }
+    //         if (action === 'add' && ws.welcome) {
+    //             for (const p of participants) {
+    //                 const name = p.split('@')[0];
+    //                 const text = ws.customWelcome
+    //                     ? ws.customWelcome.replace(/\{name\}/gi, `@${name}`)
+    //                     : `👋 Welcome to the group, @${name}! Glad to have you here. 🎉`;
+    //                 await sock.sendMessage(id, { text, mentions: [p] });
+    //             }
+    //         }
 
-            if ((action === 'remove' || action === 'leave') && ws.goodbye) {
-                for (const p of participants) {
-                    const name = p.split('@')[0];
-                    const text = ws.customGoodbye
-                        ? ws.customGoodbye.replace(/\{name\}/gi, `@${name}`)
-                        : `👋 Goodbye @${name}, take care! We'll miss you.`;
-                    await sock.sendMessage(id, { text, mentions: [p] });
-                }
-            }
-        } catch (err) {
-            logMessage('WARN', `Group-participants event error: ${err.message}`);
-        }
-    });
+    //         if ((action === 'remove' || action === 'leave') && ws.goodbye) {
+    //             for (const p of participants) {
+    //                 const name = p.split('@')[0];
+    //                 const text = ws.customGoodbye
+    //                     ? ws.customGoodbye.replace(/\{name\}/gi, `@${name}`)
+    //                     : `👋 Goodbye @${name}, take care! We'll miss you.`;
+    //                 await sock.sendMessage(id, { text, mentions: [p] });
+    //             }
+    //         }
+    //     } catch (err) {
+    //         logMessage('WARN', `Group-participants event error: ${err.message}`);
+    //     }
+    // });
 
     // Status saver dir
     const statusSaverDir = path.join(__dirname, 'status_saver');
@@ -1205,8 +1205,46 @@ async function connectToWhatsApp() {
                     continue;
                 }
 
-                logMessage('MESSAGE', `New ${isGroupMsg ? 'group' : isBroadcast ? 'broadcast' : 'private'} message from ${sender}`);
+                const rawMsg = m.message;
 
+                const unwrapped =
+                    rawMsg?.ephemeralMessage?.message ||
+                    rawMsg?.documentWithCaptionMessage?.message ||
+                    rawMsg?.protocolMessage?.editedMessage ||
+                    rawMsg;
+
+                const text =
+                    unwrapped?.conversation ||
+                    unwrapped?.extendedTextMessage?.text ||
+                    unwrapped?.imageMessage?.caption ||
+                    unwrapped?.videoMessage?.caption ||
+                    unwrapped?.documentMessage?.caption ||
+                    "";
+
+                // בודק contextInfo מכל סוג הודעה נפוץ
+                const contextInfo =
+                    unwrapped?.extendedTextMessage?.contextInfo ||
+                    unwrapped?.imageMessage?.contextInfo ||
+                    unwrapped?.videoMessage?.contextInfo ||
+                    unwrapped?.documentMessage?.contextInfo ||
+                    {};
+
+                const isReply = !!contextInfo?.quotedMessage;
+
+                // זה בדרך כלל ה-JID של מי ששלח את ההודעה המקורית שעשו לה reply
+                const repliedToJid = contextInfo?.participant || "";
+
+                // מי שלח את ההודעה הנוכחית
+                const actualSender = m.key?.participant || sender;
+
+                const replyLabel = isReply
+                    ? ` | REPLY_TO=${repliedToJid || "unknown"}`
+                    : "";
+
+                logMessage(
+                    'MESSAGE',
+                    `New ${isGroupMsg ? 'group' : isBroadcast ? 'broadcast' : 'private'} message from ${actualSender} in ${sender}${replyLabel}: ${text}`
+                );
                 // Delegate all command dispatch to handler.js
                 // (handles prefix check, permissions, group admin, run() API)
                 if (config.READ_MESSAGE) {

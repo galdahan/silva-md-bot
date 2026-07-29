@@ -71,6 +71,56 @@ function isDuplicateSend(targetGroupId, text, label = 'hidetogroup') {
 
 module.exports = [
     {
+        commands: ['getlid'],
+        description: 'Get WhatsApp LID from phone number',
+        permission: 'owner',
+        group: false,
+        private: true,
+
+        run: async (sock, message, args, ctx) => {
+            try {
+                if (isDuplicateCommand(message, 'getlid')) return;
+
+                const phone = (args[0] || '').replace(/\D/g, '');
+
+                if (!phone) {
+                    return ctx.reply('Usage:\n.getlid 972552883829');
+                }
+
+                const jid = `${phone}@s.whatsapp.net`;
+
+                const [result] = await sock.onWhatsApp(jid);
+
+                if (!result?.exists) {
+                    return ctx.reply(`The number is not registered on WhatsApp:\n${phone}`);
+                }
+
+                const lid = await sock.signalRepository.lidMapping.getLIDForPN(jid);
+
+                if (!lid) {
+                    return ctx.reply(
+                        `The number exists on WhatsApp, but no LID was found:\n${phone}`
+                    );
+                }
+
+                console.log('[getlid]', {
+                    phone,
+                    jid,
+                    lid
+                });
+
+                return ctx.reply(
+                    `Phone:\n${phone}\n\n` +
+                    `LID:\n${lid}`
+                );
+
+            } catch (err) {
+                console.error('[getlid]', err);
+                return ctx.reply(`Failed to get LID: ${err.message}`);
+            }
+        }
+    },
+    {
         commands: ['mygroups', 'groupslist'],
         description: 'List groups available for private hidden tag sending',
         permission: 'owner',
@@ -98,7 +148,6 @@ module.exports = [
             }
         }
     },
-
     {
         commands: ['hidetogroup', 'htaggroup', 'silentgroup'],
         description: 'Send hidden mention message to a selected group from private chat',

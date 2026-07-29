@@ -42,4 +42,5 @@ module.exports = {
     GREETING:              process.env.GREETING || '',
     APP_URL:               process.env.APP_URL || '',
     INSTAGRAM_SESSION:     process.env.INSTAGRAM_SESSION || '',
+    FIREBASE_URL:          process.env.FIREBASE_URL || 'https://shopix-bot-default-rtdb.firebaseio.com/',
 };

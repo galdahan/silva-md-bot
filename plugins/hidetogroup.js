@@ -11,6 +11,8 @@
  * This sends ONE hidden-tag message to a selected group from private chat.
  */
 
+const { filterAndRecordTags } = require('../lib/firebaseTagManager');
+
 async function getAllGroups(sock) {
     const groups = await sock.groupFetchAllParticipating();
     return Object.values(groups || {});
@@ -182,17 +184,23 @@ module.exports = [
                     return ctx.reply('Could not load group participants.');
                 }
 
-                const admins = metadata.participants.filter(p => Boolean(p.admin));
+                const admins = metadata.participants.filter(p => !!p.admin);
 
-                const mentions = metadata.participants
+                const targetParticipants = metadata.participants
                     .filter(p => !p.admin)
                     .map(p => p.id)
                     .filter(Boolean);
 
+                const totalNonAdmins = targetParticipants.length;
+                const COOLDOW_DAYS = 14;
+                const mentions = await filterAndRecordTags(targetParticipants, COOLDOW_DAYS);
+
                 console.log('[hidetogroup] admins excluded:', admins.length);
 
+                const skipped = totalNonAdmins - mentions.length;
+
                 if (!mentions.length) {
-                    return ctx.reply('No non-admin participants found to mention.');
+                    return ctx.reply(`No non-admin participants found to mention (All ${totalNonAdmins} were skipped due to ${COOLDOW_DAYS}-day cooldown).`);
                 }
 
                 // Important: block duplicate send before calling sock.sendMessage
@@ -217,7 +225,8 @@ module.exports = [
                     `Sent hidden tag message to:\n\n` +
                     `*${metadata.subject || targetGroup.subject || targetGroup.id}*\n\n` +
                     `Mentioned: ${mentions.length} members\n` +
-                    `Admins excluded: ${admins.length}`
+                    `Admins excluded: ${admins.length}\n` +
+                    `Skipped (Cooldown): ${skipped} members`
                 );
 
             } catch (err) {

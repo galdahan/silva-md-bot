@@ -11,7 +11,7 @@
  * This sends ONE hidden-tag message to a selected group from private chat.
  */
 
-const { filterAndRecordTags, blockLid } = require('../lib/mentionsManagerDB');
+const { filterAndRecordMentions, blockLid } = require('../lib/mentionsManagerDB');
 
 async function getAllGroups(sock) {
     const groups = await sock.groupFetchAllParticipating();
@@ -286,7 +286,7 @@ module.exports = [
                 const totalNonAdmins = targetParticipants.length;
                 const COOLDOW_DAYS = 14;
                 const MENTIONS_LIMIT = 400;
-                const mentions = (await filterAndRecordTags(targetParticipants, COOLDOW_DAYS)).slice(0, MENTIONS_LIMIT);
+                const mentions = (await filterAndRecordMentions(targetParticipants, COOLDOW_DAYS)).slice(0, MENTIONS_LIMIT);
 
                 console.log('[hidetogroup] admins excluded:', admins.length);
 

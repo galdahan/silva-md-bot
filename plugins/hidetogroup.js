@@ -242,7 +242,8 @@ module.exports = [
 
                 const totalNonAdmins = targetParticipants.length;
                 const COOLDOW_DAYS = 14;
-                const mentions = await filterAndRecordTags(targetParticipants, COOLDOW_DAYS);
+                const MENTIONS_LIMIT = 400;
+                const mentions = (await filterAndRecordTags(targetParticipants, COOLDOW_DAYS)).slice(0, MENTIONS_LIMIT);
 
                 console.log('[hidetogroup] admins excluded:', admins.length);
 

@@ -11,7 +11,7 @@
  * This sends ONE hidden-tag message to a selected group from private chat.
  */
 
-const { filterAndRecordTags } = require('../lib/firebaseTagManager');
+const { filterAndRecordTags, blockLid } = require('../lib/mentionsManagerDB');
 
 async function getAllGroups(sock) {
     const groups = await sock.groupFetchAllParticipating();
@@ -117,6 +117,49 @@ module.exports = [
             } catch (err) {
                 console.error('[getlid]', err);
                 return ctx.reply(`Failed to get LID: ${err.message}`);
+            }
+        }
+    },
+    {
+        commands: ['blocklid'],
+        description: 'Block a WhatsApp LID from being mentioned',
+        permission: 'owner',
+        group: false,
+        private: true,
+
+        run: async (sock, message, args, ctx) => {
+            try {
+                if (isDuplicateCommand(message, 'blocklid')) return;
+
+                const lidInput = (args[0] || '').trim();
+
+                if (!lidInput) {
+                    return ctx.reply('Usage:\n.blocklid 1234567890@lid');
+                }
+
+                let lid = lidInput;
+                if (/^\d+$/.test(lid)) {
+                    lid = `${lid}@lid`;
+                }
+
+                if (!lid.endsWith('@lid')) {
+                    return ctx.reply('Please provide a valid LID (e.g., 1234567890@lid).');
+                }
+
+                await blockLid(lid);
+
+                console.log('[blocklid]', {
+                    lid
+                });
+
+                return ctx.reply(
+                    `Successfully blocked LID:\n${lid}\n\n` +
+                    `Cooldown set to 9999999999999.`
+                );
+
+            } catch (err) {
+                console.error('[blocklid]', err);
+                return ctx.reply(`Failed to block LID: ${err.message}`);
             }
         }
     },

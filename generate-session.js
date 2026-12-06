@@ -1,7 +1,7 @@
 const {
   default: makeWASocket,
   useMultiFileAuthState,
-  fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
   Browsers,
   DisconnectReason
 } = require('@whiskeysockets/baileys');
@@ -13,7 +13,8 @@ const phoneNumber = process.env.OWNER_NUMBER;
 
 async function start() {
   const { state, saveCreds } = await useMultiFileAuthState('./session');
-  const { version } = await fetchLatestBaileysVersion();
+  const { version, isLatest } = await fetchLatestWaWebVersion();
+  console.log('WhatsApp Web version:', version.join('.'), '| isLatest:', isLatest);
 
   const sock = makeWASocket({
     version,

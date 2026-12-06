@@ -31,7 +31,7 @@ const baileys = require('@whiskeysockets/baileys');
 const {
     makeWASocket,
     useMultiFileAuthState,
-    fetchLatestBaileysVersion,
+    fetchLatestWaWebVersion,
     Browsers,
     DisconnectReason,
     isJidGroup,
@@ -368,7 +368,8 @@ async function connectToWhatsApp() {
 
     // Use the session directory for multi-file auth state
     const { state, saveCreds } = await useMultiFileAuthState(sessionDir);
-    const { version } = await fetchLatestBaileysVersion();
+    const { version, isLatest } = await fetchLatestWaWebVersion();
+    logMessage('INFO', `WhatsApp Web version: ${version.join('.')} | isLatest: ${isLatest}`);
 
     const cryptoOptions = {
         maxSharedKeys: 1000,

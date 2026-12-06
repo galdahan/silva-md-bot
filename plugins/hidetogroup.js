@@ -5,6 +5,7 @@
  *
  * Private commands:
  * .mygroups
+ * .groupjid group name
  * .hidetogroup group name | message
  * .hidetogroup 120363xxxx@g.us | message
  *
@@ -121,45 +122,100 @@ module.exports = [
         }
     },
     {
-        commands: ['blocklid'],
-        description: 'Block a WhatsApp LID from being mentioned',
+        commands: ['blockmention'],
+        description: 'Block a WhatsApp phone number from being mentioned',
         permission: 'owner',
         group: false,
         private: true,
 
         run: async (sock, message, args, ctx) => {
             try {
-                if (isDuplicateCommand(message, 'blocklid')) return;
+                if (isDuplicateCommand(message, 'blockmention')) return;
 
-                const lidInput = (args[0] || '').trim();
+                const phone = args.join('').replace(/\D/g, '');
 
-                if (!lidInput) {
-                    return ctx.reply('Usage:\n.blocklid 1234567890@lid');
+                if (!phone) {
+                    return ctx.reply('Usage:\n.blockmention +972 50-911-1012');
                 }
 
-                let lid = lidInput;
-                if (/^\d+$/.test(lid)) {
-                    lid = `${lid}@lid`;
+                if (phone.length < 7 || phone.length > 15) {
+                    return ctx.reply('Please provide a valid phone number, including its country code.');
                 }
 
-                if (!lid.endsWith('@lid')) {
-                    return ctx.reply('Please provide a valid LID (e.g., 1234567890@lid).');
+                const jid = `${phone}@s.whatsapp.net`;
+                const [result] = await sock.onWhatsApp(jid);
+
+                if (!result?.exists) {
+                    return ctx.reply(`This number is not registered on WhatsApp:\n+${phone}`);
                 }
 
-                await blockLid(lid);
+                const lid = await sock.signalRepository.lidMapping.getLIDForPN(jid);
+                if (!lid) {
+                    return ctx.reply(`Could not find a LID for this WhatsApp number:\n+${phone}`);
+                }
 
-                console.log('[blocklid]', {
+                const blocked = await blockLid(lid);
+                if (!blocked) {
+                    return ctx.reply('Could not block this number: FIREBASE_URL is not configured.');
+                }
+
+                console.log('[blockmention]', {
+                    phone,
+                    jid,
                     lid
                 });
 
                 return ctx.reply(
-                    `Successfully blocked LID:\n${lid}\n\n` +
-                    `Cooldown set to 9999999999999.`
+                    `Successfully blocked mentions for:\n+${phone}`
                 );
 
             } catch (err) {
-                console.error('[blocklid]', err);
-                return ctx.reply(`Failed to block LID: ${err.message}`);
+                console.error('[blockmention]', err);
+                return ctx.reply(`Failed to block mentions: ${err.message}`);
+            }
+        }
+    },
+    {
+        commands: ['groupjid', 'getgroupjid', 'findgroup'],
+        description: 'Find a participating group JID by its name',
+        permission: 'owner',
+        group: false,
+        private: true,
+
+        run: async (sock, message, args, ctx) => {
+            try {
+                if (isDuplicateCommand(message, 'groupjid')) return;
+
+                const query = cleanText(args.join(' '));
+                if (!query) {
+                    return ctx.reply('Usage:\n.groupjid group name');
+                }
+
+                const groups = await getAllGroups(sock);
+                const normalizedQuery = normalize(query);
+                const exactMatches = groups.filter(g => normalize(g.subject) === normalizedQuery);
+                const matches = exactMatches.length
+                    ? exactMatches
+                    : groups.filter(g => normalize(g.subject).includes(normalizedQuery));
+
+                if (matches.length === 1) {
+                    return ctx.reply(`${matches[0].subject || 'No name'}\n${matches[0].id}`);
+                }
+
+                if (matches.length > 1) {
+                    return ctx.reply(
+                        'More than one group matched. Use a more specific name:\n\n' +
+                        matches.slice(0, 20).map(g => `${g.subject || 'No name'}\n${g.id}`).join('\n\n')
+                    );
+                }
+
+                return ctx.reply(
+                    `No group matching "${query}" was found among the groups available to this bot.\n` +
+                    'The bot can only look up groups it is currently a member of.'
+                );
+            } catch (err) {
+                console.error('[groupjid]', err);
+                return ctx.reply(`Failed to search groups: ${err.message}`);
             }
         }
     },
